@@ -8,9 +8,12 @@ ASSETS=[('チピチャパ','喜び',direct('Chipi Chipi Chapa Chapa Cat green sc
 # Preserve exact filename from supplied URL.
 ASSETS[4]=('子供猫','会話','https://'+HOST+'/downloads%2F%E3%83%9B%E3%83%88%E3%82%99%E3%83%A2%E3%82%A8%E3%82%B7%E3%83%86%E3%82%A3%E7%8C%ABmp4.mp4?response-content-disposition=attachment')
 ASSETS += [(n,e,SITE+s) for n,e,s in [('モグモグ猫','食事','cat-chewing-things'),('おしゃべり猫','会話','talking-cat'),('トレンド猫','驚き','Cat-and-trending'),('泣き猫','悲しみ','crying-kitten'),('ドン引き猫','驚き','cat-making-a-disguster-face'),('真顔猫','疲労','wet-cat-staring-at-the-camera'),('爆笑犬','喜び','dog-laughing-out-loud'),('いびき猫','疲労','snoring-cat'),('爪やすり猫','余裕','cat-files-nails'),('EDM猫','喜び','cat-dancing-EDM'),('喧嘩寸前猫','怒り','two-cats-ready-to-fight'),('茶トラ喧嘩猫','怒り','two-orange-cats-fighting'),('ジャンプ猫','驚き','jumping-cat')]]
-class NoRedirect(urllib.request.HTTPRedirectHandler):
- def redirect_request(self,*args,**kwargs): return None
-opener=urllib.request.build_opener(NoRedirect())
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,req,fp,code,msg,headers,newurl):
+  u=urllib.parse.urlsplit(newurl)
+  if u.scheme!='https' or u.netloc not in (HOST,'www.memesstyle.com','memesstyle.com'): raise ValueError('未対応の転送先')
+  return super().redirect_request(req,fp,code,msg,headers,newurl)
+opener=urllib.request.build_opener(SafeRedirect())
 def get(url,limit):
  u=urllib.parse.urlsplit(url)
  if u.scheme!='https' or u.netloc not in (HOST,'www.memesstyle.com'): raise ValueError('未対応URL')
@@ -19,12 +22,28 @@ def get(url,limit):
   if len(b)>limit: raise ValueError('素材サイズ超過')
   return b
 def resolve(url):
- if url.startswith(SITE):
-  page=html.unescape(get(url,3000000).decode('utf-8','replace')).replace('\\u0026','&').replace('\\/','/')
-  matches=re.findall(r'https://'+re.escape(HOST)+r'/[^\s"<>\\]+?\.mp4(?:\?[^\s"<>\\]*)?',page,re.I)
-  if not matches: raise ValueError('紹介ページから動画URLを取得できません')
-  return matches[0]
- return url
+ if not url.startswith(SITE): return [url]
+ page=get(url,6000000).decode('utf-8','replace')
+ for _ in range(3):
+  page=html.unescape(page).replace('\\/','/').replace('\\u0026','&').replace('\\u002F','/').replace('\\u003A',':').replace('\\u003D','=')
+  page=page.replace('\\"','"')
+ matches=re.findall(r'https://'+re.escape(HOST)+r'/[^\s"<>\\]+?\.mp4(?:\?[^\s"<>\\]*)?',page,re.I)
+ if not matches:
+  matches=re.findall(r'https%3A%2F%2F'+re.escape(HOST)+r'%2F[^\s"<>]+?\.mp4',page,re.I)
+  matches=[urllib.parse.unquote(x) for x in matches]
+ if not matches: raise ValueError('紹介ページ内に直接MP4リンクなし')
+ return list(dict.fromkeys(matches))[:8]
+def fetch_asset(url,path):
+ errors=[]
+ for link in resolve(url):
+  for candidate in dict.fromkeys([link,link.replace('downloads%2F','downloads/'),link.replace('downloads/','downloads%2F')]):
+   try:
+    path.write_bytes(get(candidate,40*1024*1024))
+    probe=subprocess.run(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width','-of','csv=p=0',str(path)],capture_output=True,timeout=15)
+    if probe.returncode or not probe.stdout.strip(): raise ValueError('動画として読み込めません')
+    return
+   except Exception as e: errors.append(str(e))
+ raise ValueError(' / '.join(errors[-3:]))
 def run(args):
  r=subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-y','-filter_complex_threads','1']+args,capture_output=True,timeout=150)
  if r.returncode: raise RuntimeError(r.stderr.decode('utf-8','replace')[-500:])
@@ -35,12 +54,13 @@ def plan(theme):
 def scene(src,txt,out,duration,bg,key):
  colors={'職場':'0x536779','自宅':'0x9b8069','休憩室':'0x697e69','屋外':'0x487d9c'}
  base='color=c='+colors.get(bg,'0x536779')+':s=720x1280:r=24'
- filt='[0:v]scale=680:820:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
+ filt='[0:v]scale=710:980:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
  if key: filt+=',colorkey=0x00FF00:0.28:0.10'
- filt+='[cat];[1:v][cat]overlay=(W-w)/2:(H-h)/2,drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc:textfile='+str(txt)+':expansion=none:fontsize=52:fontcolor=white:borderw=4:x=(w-tw)/2:y=190,format=yuv420p[v]'
+ decor={'職場':'drawbox=x=0:y=780:w=iw:h=500:color=0x34495e:t=fill,drawbox=x=60:y=320:w=600:h=350:color=0x9db4c5:t=fill','自宅':'drawbox=x=0:y=850:w=iw:h=430:color=0x705747:t=fill,drawbox=x=90:y=300:w=240:h=360:color=0xe2cdb1:t=fill','休憩室':'drawbox=x=0:y=820:w=iw:h=460:color=0x43594a:t=fill','屋外':'drawbox=x=0:y=850:w=iw:h=430:color=0x537c46:t=fill'}
+ filt+='[cat];[1:v]'+decor.get(bg,decor['職場'])+'[bg];[bg][cat]overlay=(W-w)/2:(H-h)/2,drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc:textfile='+str(txt)+':expansion=none:fontsize=62:fontcolor=white:borderw=5:x=(w-tw)/2:y=95:line_spacing=12,format=yuv420p[v]'
  run(['-stream_loop','-1','-i',str(src),'-f','lavfi','-i',base,'-filter_complex',filt,'-map','[v]','-an','-t',str(duration),'-r','24','-c:v','libx264','-threads','2','-preset','ultrafast',str(out)])
 def main():
- st.set_page_config(page_title='猫ミームメーカー V3',page_icon='🐱'); st.title('🐱 猫ミームメーカー V3'); st.caption('無料・テンプレート台本方式／19素材候補')
+ st.set_page_config(page_title='猫ミームメーカー V4',page_icon='🐱'); st.title('🐱 猫ミームメーカー V4'); st.caption('無料・テンプレート台本方式／19素材候補')
  theme=st.text_input('テーマ','精神科看護師の夜勤あるある',max_chars=60)
  if st.button('台本を作成') or 'script' not in st.session_state: st.session_state.script='\n'.join('|'.join(x) for x in plan(theme))
  script=st.text_area('台本（字幕|感情|背景）',key='script',height=230)
@@ -57,17 +77,19 @@ def main():
    rows=[x.split('|',2) for x in script.splitlines() if x.strip()]; assets=[x.split('|',2) for x in raw.splitlines() if x.strip()]
    if not 1<=len(rows)<=12 or any(len(x)!=3 or len(x[0])>100 for x in rows) or not assets or any(len(x)!=3 for x in assets): raise ValueError('台本・素材の書式を確認してください')
    with tempfile.TemporaryDirectory() as d:
-    p=pathlib.Path(d); cache={}; failed=set(); parts=[]; progress=st.progress(0)
+    p=pathlib.Path(d); cache={}; failed={}; parts=[]; previous=None; progress=st.progress(0)
     for i,(caption,emotion,bg) in enumerate(rows):
      preferred=[a for a in assets if a[1]==emotion]; other=[a for a in assets if a[1]!=emotion]; preferred=preferred[i%len(preferred):]+preferred[:i%len(preferred)] if preferred else []
      src=None
-     for name,tag,url in preferred+other:
+     ordered=preferred+other
+     ordered=[a for a in ordered if a[2]!=previous]+[a for a in ordered if a[2]==previous]
+     for name,tag,url in ordered:
       if url in failed: continue
       try:
        if url not in cache:
-        path=p/f'src{len(cache)}.mp4'; path.write_bytes(get(resolve(url),40*1024*1024)); cache[url]=path
-       src=cache[url]; txt=p/f't{i}.txt'; txt.write_text('\n'.join(textwrap.wrap(caption,12)),encoding='utf-8'); out=p/f'part{i}.mp4'; scene(src,txt,out,seconds/len(rows),bg,key); parts.append(out); st.write(f'{i+1}. {name}'+('（代替素材）' if tag!=emotion else '')); break
-      except Exception: failed.add(url); src=None
+        path=p/f'src{len(cache)}.mp4'; fetch_asset(url,path); cache[url]=path
+       src=cache[url]; txt=p/f't{i}.txt'; txt.write_text('\n'.join(textwrap.wrap(caption,10)),encoding='utf-8'); out=p/f'part{i}.mp4'; scene(src,txt,out,seconds/len(rows),bg,key); parts.append(out); previous=url; st.write(f'{i+1}. {name}'+('（代替素材）' if tag!=emotion else '')); break
+      except Exception as e: failed[url]=(name,str(e)); src=None
      if src is None: raise ValueError('再生可能な素材がありません。直接MP4リンクを確認してください。')
      progress.progress((i+1)/len(rows))
     manifest=p/'list.txt'; manifest.write_text('\n'.join(f"file '{x}'" for x in parts)); joined=p/'joined.mp4'; run(['-f','concat','-safe','0','-i',str(manifest),'-c','copy',str(joined)])
@@ -77,8 +99,11 @@ def main():
     else:
      run(['-i',str(joined),'-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-shortest','-movflags','+faststart',str(final)])
     st.session_state.video=final.read_bytes()
-    if failed: st.warning(f'{len(failed)}件の素材を取得・処理できず、代替素材を使用しました。')
+    if failed:
+     st.warning(f'{len(failed)}件の素材を取得・処理できませんでした。')
+     with st.expander('素材エラーの詳細',expanded=True):
+      for name,error in failed.values(): st.write(name+': '+error)
   except Exception as e: st.error(str(e))
  if 'video' in st.session_state:
-  st.video(st.session_state.video); st.download_button('MP4を保存',st.session_state.video,'cat_meme_v3.mp4','video/mp4')
+  st.video(st.session_state.video); st.download_button('MP4を保存',st.session_state.video,'cat_meme_v4.mp4','video/mp4')
 if __name__=='__main__': main()
