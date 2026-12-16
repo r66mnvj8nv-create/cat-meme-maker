@@ -1,65 +1,84 @@
 import streamlit as st
-import subprocess, tempfile, pathlib, urllib.request, urllib.parse
+import subprocess, tempfile, pathlib, urllib.request, urllib.parse, re, json, html, textwrap
 HOST='pub-d81332ee385741718118505c735e2f46.r2.dev'
-DEFAULT='https://'+HOST+'/downloads%2FChipi%20Chipi%20Chapa%20Chapa%20Cat%20green%20screen%20%E7%8C%AB%E3%83%9F%E3%83%BC%E3%83%A0%E7%B4%A0%E6%9D%90%20.mp4?response-content-disposition=attachment'
+SITE='https://www.memesstyle.com/material/'
+def direct(name): return 'https://'+HOST+'/downloads%2F'+urllib.parse.quote(name)+'?response-content-disposition=attachment'
+CAT=' 猫ミーム素材 '
+ASSETS=[('チピチャパ','喜び',direct('Chipi Chipi Chapa Chapa Cat green screen'+CAT+'.mp4')),('会話猫','会話',direct('Green Screen Talking Cats Meme _'+CAT+'cat meme I.mp4')),('ダンス猫','喜び',direct('Cat Dances to Girlfriend'+CAT+'.mp4').replace('downloads%2F','downloads/')),('ポップキャット','驚き',direct('Pop Cat Green screen'+CAT+'cat meme .mp4')),('子供猫','会話',direct('ホド゙モエシティ猫mp4.mp4')),('手振り猫','挨拶',direct('Waving Cat.mp4'))]
+# Preserve exact filename from supplied URL.
+ASSETS[4]=('子供猫','会話','https://'+HOST+'/downloads%2F%E3%83%9B%E3%83%88%E3%82%99%E3%83%A2%E3%82%A8%E3%82%B7%E3%83%86%E3%82%A3%E7%8C%ABmp4.mp4?response-content-disposition=attachment')
+ASSETS += [(n,e,SITE+s) for n,e,s in [('モグモグ猫','食事','cat-chewing-things'),('おしゃべり猫','会話','talking-cat'),('トレンド猫','驚き','Cat-and-trending'),('泣き猫','悲しみ','crying-kitten'),('ドン引き猫','驚き','cat-making-a-disguster-face'),('真顔猫','疲労','wet-cat-staring-at-the-camera'),('爆笑犬','喜び','dog-laughing-out-loud'),('いびき猫','疲労','snoring-cat'),('爪やすり猫','余裕','cat-files-nails'),('EDM猫','喜び','cat-dancing-EDM'),('喧嘩寸前猫','怒り','two-cats-ready-to-fight'),('茶トラ喧嘩猫','怒り','two-orange-cats-fighting'),('ジャンプ猫','驚き','jumping-cat')]]
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs): return None
-
-def fetch(url,path):
+opener=urllib.request.build_opener(NoRedirect())
+def get(url,limit):
  u=urllib.parse.urlsplit(url)
- if u.scheme!='https' or u.netloc!=HOST or not urllib.parse.unquote(u.path).startswith('/downloads/'): raise ValueError('対応する素材サイトの動画URLを入力してください。')
- with urllib.request.build_opener(NoRedirect()).open(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=30) as r, path.open('wb') as f:
-  total=0
-  while True:
-   b=r.read(65536)
-   if not b: break
-   total+=len(b)
-   if total>40*1024*1024: raise ValueError('素材は40MB以下にしてください。')
-   f.write(b)
-
+ if u.scheme!='https' or u.netloc not in (HOST,'www.memesstyle.com'): raise ValueError('未対応URL')
+ with opener.open(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=20) as r:
+  b=r.read(limit+1)
+  if len(b)>limit: raise ValueError('素材サイズ超過')
+  return b
+def resolve(url):
+ if url.startswith(SITE):
+  page=html.unescape(get(url,3000000).decode('utf-8','replace')).replace('\\u0026','&').replace('\\/','/')
+  matches=re.findall(r'https://'+re.escape(HOST)+r'/[^\s"<>\\]+?\.mp4(?:\?[^\s"<>\\]*)?',page,re.I)
+  if not matches: raise ValueError('紹介ページから動画URLを取得できません')
+  return matches[0]
+ return url
 def run(args):
- subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-y','-filter_complex_threads','1']+args,check=True,capture_output=True,timeout=120)
-
-def scene(src,txt,out,duration,key):
- base='color=c=0x26354a:s=720x1280:r=24'
- filt='[0:v]scale=680:760:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
- if key: filt+=',colorkey=0x00FF00:0.32:0.12'
- filt+='[cat];[1:v][cat]overlay=(W-w)/2:(H-h)/2,drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc:textfile='+str(txt)+':expansion=none:fontsize=36:fontcolor=white:borderw=2:x=(w-tw)/2:y=180,format=yuv420p[v]'
+ r=subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-y','-filter_complex_threads','1']+args,capture_output=True,timeout=150)
+ if r.returncode: raise RuntimeError(r.stderr.decode('utf-8','replace')[-500:])
+def plan(theme):
+ if '夜勤' in theme: return [('出勤前：今日こそ平和であれ','挨拶','職場'),('申し送り：情報量が多すぎる','驚き','職場'),('深夜：眠気との戦い','疲労','職場'),('休憩：ご飯だけが楽しみ','食事','休憩室'),('明け方：あと少し…','悲しみ','職場'),('退勤！自由だー！','喜び','屋外')]
+ if '曜日' in theme or '一週間' in theme: return list(zip(['月曜：もう帰りたい','火曜：まだ火曜日？','水曜：無','木曜：あと少し','金曜：自由だ！','土曜：最高の休日','日曜：明日仕事か…'],['疲労','驚き','疲労','余裕','喜び','喜び','悲しみ'],['職場']*5+['自宅']*2))
+ return [(theme+'：いざ開始！','挨拶','屋外'),('最初は余裕だった','余裕','自宅'),('えっ、聞いてない！','驚き','職場'),('もう無理かもしれない','疲労','職場'),('なんとか乗り切った！','喜び','屋外')]
+def scene(src,txt,out,duration,bg,key):
+ colors={'職場':'0x536779','自宅':'0x9b8069','休憩室':'0x697e69','屋外':'0x487d9c'}
+ base='color=c='+colors.get(bg,'0x536779')+':s=720x1280:r=24'
+ filt='[0:v]scale=680:820:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
+ if key: filt+=',colorkey=0x00FF00:0.28:0.10'
+ filt+='[cat];[1:v][cat]overlay=(W-w)/2:(H-h)/2,drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc:textfile='+str(txt)+':expansion=none:fontsize=52:fontcolor=white:borderw=4:x=(w-tw)/2:y=190,format=yuv420p[v]'
  run(['-stream_loop','-1','-i',str(src),'-f','lavfi','-i',base,'-filter_complex',filt,'-map','[v]','-an','-t',str(duration),'-r','24','-c:v','libx264','-threads','2','-preset','ultrafast',str(out)])
-
 def main():
- st.set_page_config(page_title='猫ミームメーカー V2',page_icon='🐱')
- st.title('🐱 猫ミームメーカー V2')
- st.caption('URLから素材を取得・字幕・背景合成。試作版')
- labels=st.text_area('字幕（1行1場面）','月曜日：もう帰りたい\n火曜日：まだ火曜日？\n水曜日：無\n木曜日：あと1日！\n金曜日：人生最高！\n土曜日：幸せ\n日曜日：明日仕事か…')
- urls=st.text_area('猫動画URL（1行1本・場面順）',DEFAULT)
- clips=st.file_uploader('または動画を選択',type=['mp4','mov'],accept_multiple_files=True)
- key=st.checkbox('緑色の背景を除去',True)
- seconds=st.selectbox('長さ（秒）',[15,30,60])
- audio=st.file_uploader('BGM（任意）',type=['mp3','wav','m4a'])
- rights=st.checkbox('素材・音源の利用許諾を確認しました')
+ st.set_page_config(page_title='猫ミームメーカー V3',page_icon='🐱'); st.title('🐱 猫ミームメーカー V3'); st.caption('無料・テンプレート台本方式／19素材候補')
+ theme=st.text_input('テーマ','精神科看護師の夜勤あるある',max_chars=60)
+ if st.button('台本を作成') or 'script' not in st.session_state: st.session_state.script='\n'.join('|'.join(x) for x in plan(theme))
+ script=st.text_area('台本（字幕|感情|背景）',key='script',height=230)
+ st.caption('感情：喜び・会話・驚き・挨拶・食事・悲しみ・疲労・余裕・怒り')
+ seconds=st.selectbox('長さ（秒）',[15,30,60],index=1)
+ key=st.checkbox('緑背景を除去',True)
+ audio=st.file_uploader('BGM（任意・利用許諾済み音源）',type=['mp3','wav','m4a'])
+ with st.expander('素材設定（URLの修正・追加）'):
+  raw=st.text_area('名称|感情|URL','\n'.join('|'.join(x) for x in ASSETS),height=240)
+ rights=st.checkbox('使用する素材・音源の利用許諾を確認しました')
  if st.button('動画を生成',type='primary',disabled=not rights):
   st.session_state.pop('video',None)
   try:
-   lines=[x.strip() for x in labels.splitlines() if x.strip()]; links=[x.strip() for x in urls.splitlines() if x.strip()]
-   if not 1<=len(lines)<=12 or any(len(x)>60 for x in lines): raise ValueError('字幕は1〜12行、各60文字以内にしてください。')
-   with st.spinner('動画を生成中…'), tempfile.TemporaryDirectory() as d:
-    p=pathlib.Path(d); sources=[]; parts=[]
-    for i,item in enumerate(clips or links):
-     src=p/f'src{i}.mp4'
-     if clips: src.write_bytes(item.getvalue())
-     else: fetch(item,src)
-     sources.append(src)
-    if not sources: raise ValueError('動画素材を指定してください。')
-    for i,line in enumerate(lines):
-     txt=p/f't{i}.txt'; txt.write_text(line,encoding='utf-8'); out=p/f'part{i}.mp4'; scene(sources[i%len(sources)],txt,out,seconds/len(lines),key); parts.append(out)
-    manifest=p/'list.txt'; manifest.write_text('\n'.join(f"file '{x}'" for x in parts)); joined=p/'joined.mp4'
-    run(['-f','concat','-safe','0','-i',str(manifest),'-c','copy','-movflags','+faststart',str(joined)])
+   rows=[x.split('|',2) for x in script.splitlines() if x.strip()]; assets=[x.split('|',2) for x in raw.splitlines() if x.strip()]
+   if not 1<=len(rows)<=12 or any(len(x)!=3 or len(x[0])>100 for x in rows) or not assets or any(len(x)!=3 for x in assets): raise ValueError('台本・素材の書式を確認してください')
+   with tempfile.TemporaryDirectory() as d:
+    p=pathlib.Path(d); cache={}; failed=set(); parts=[]; progress=st.progress(0)
+    for i,(caption,emotion,bg) in enumerate(rows):
+     preferred=[a for a in assets if a[1]==emotion]; other=[a for a in assets if a[1]!=emotion]; preferred=preferred[i%len(preferred):]+preferred[:i%len(preferred)] if preferred else []
+     src=None
+     for name,tag,url in preferred+other:
+      if url in failed: continue
+      try:
+       if url not in cache:
+        path=p/f'src{len(cache)}.mp4'; path.write_bytes(get(resolve(url),40*1024*1024)); cache[url]=path
+       src=cache[url]; txt=p/f't{i}.txt'; txt.write_text('\n'.join(textwrap.wrap(caption,12)),encoding='utf-8'); out=p/f'part{i}.mp4'; scene(src,txt,out,seconds/len(rows),bg,key); parts.append(out); st.write(f'{i+1}. {name}'+('（代替素材）' if tag!=emotion else '')); break
+      except Exception: failed.add(url); src=None
+     if src is None: raise ValueError('再生可能な素材がありません。直接MP4リンクを確認してください。')
+     progress.progress((i+1)/len(rows))
+    manifest=p/'list.txt'; manifest.write_text('\n'.join(f"file '{x}'" for x in parts)); joined=p/'joined.mp4'; run(['-f','concat','-safe','0','-i',str(manifest),'-c','copy',str(joined)])
+    final=p/'final.mp4'
     if audio:
-     a=p/'audio'; a.write_bytes(audio.getvalue()); final=p/'final.mp4'; run(['-i',str(joined),'-stream_loop','-1','-i',str(a),'-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-shortest','-movflags','+faststart',str(final)])
-    else: final=joined
-    st.session_state['video']=final.read_bytes()
-  except Exception as e: st.error('生成失敗：'+str(e));
+     a=p/'audio'; a.write_bytes(audio.getvalue()); run(['-i',str(joined),'-stream_loop','-1','-i',str(a),'-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-shortest','-movflags','+faststart',str(final)])
+    else:
+     run(['-i',str(joined),'-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-shortest','-movflags','+faststart',str(final)])
+    st.session_state.video=final.read_bytes()
+    if failed: st.warning(f'{len(failed)}件の素材を取得・処理できず、代替素材を使用しました。')
+  except Exception as e: st.error(str(e))
  if 'video' in st.session_state:
-  st.video(st.session_state['video']); st.download_button('MP4を保存',st.session_state['video'],'cat_meme.mp4','video/mp4')
+  st.video(st.session_state.video); st.download_button('MP4を保存',st.session_state.video,'cat_meme_v3.mp4','video/mp4')
 if __name__=='__main__': main()
