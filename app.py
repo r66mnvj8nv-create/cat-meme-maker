@@ -7,7 +7,7 @@ CAT=' 猫ミーム素材 '
 ASSETS=[('チピチャパ','喜び',direct('Chipi Chipi Chapa Chapa Cat green screen'+CAT+'.mp4')),('会話猫','会話',direct('Green Screen Talking Cats Meme _'+CAT+'cat meme I.mp4')),('ダンス猫','喜び',direct('Cat Dances to Girlfriend'+CAT+'.mp4').replace('downloads%2F','downloads/')),('ポップキャット','驚き',direct('Pop Cat Green screen'+CAT+'cat meme .mp4')),('子供猫','会話',direct('ホド゙モエシティ猫mp4.mp4')),('手振り猫','挨拶',direct('Waving Cat.mp4'))]
 # Preserve exact filename from supplied URL.
 ASSETS[4]=('子供猫','会話','https://'+HOST+'/downloads%2F%E3%83%9B%E3%83%88%E3%82%99%E3%83%A2%E3%82%A8%E3%82%B7%E3%83%86%E3%82%A3%E7%8C%ABmp4.mp4?response-content-disposition=attachment')
-ASSETS += [(n,e,SITE+s) for n,e,s in [('モグモグ猫','食事','cat-chewing-things'),('おしゃべり猫','会話','talking-cat'),('トレンド猫','驚き','Cat-and-trending'),('泣き猫','悲しみ','crying-kitten'),('ドン引き猫','驚き','cat-making-a-disguster-face'),('真顔猫','疲労','wet-cat-staring-at-the-camera'),('爆笑犬','喜び','dog-laughing-out-loud'),('いびき猫','疲労','snoring-cat'),('爪やすり猫','余裕','cat-files-nails'),('EDM猫','喜び','cat-dancing-EDM'),('喧嘩寸前猫','怒り','two-cats-ready-to-fight'),('茶トラ喧嘩猫','怒り','two-orange-cats-fighting'),('ジャンプ猫','驚き','jumping-cat')]]
+PENDING = [(n,e,SITE+s) for n,e,s in [('モグモグ猫','食事','cat-chewing-things'),('おしゃべり猫','会話','talking-cat'),('トレンド猫','驚き','Cat-and-trending'),('泣き猫','悲しみ','crying-kitten'),('ドン引き猫','驚き','cat-making-a-disguster-face'),('真顔猫','疲労','wet-cat-staring-at-the-camera'),('爆笑犬','喜び','dog-laughing-out-loud'),('いびき猫','疲労','snoring-cat'),('爪やすり猫','余裕','cat-files-nails'),('EDM猫','喜び','cat-dancing-EDM'),('喧嘩寸前猫','怒り','two-cats-ready-to-fight'),('茶トラ喧嘩猫','怒り','two-orange-cats-fighting'),('ジャンプ猫','驚き','jumping-cat')]]
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,req,fp,code,msg,headers,newurl):
   u=urllib.parse.urlsplit(newurl)
@@ -51,26 +51,39 @@ def plan(theme):
  if '夜勤' in theme: return [('出勤前：今日こそ平和であれ','挨拶','職場'),('申し送り：情報量が多すぎる','驚き','職場'),('深夜：眠気との戦い','疲労','職場'),('休憩：ご飯だけが楽しみ','食事','休憩室'),('明け方：あと少し…','悲しみ','職場'),('退勤！自由だー！','喜び','屋外')]
  if '曜日' in theme or '一週間' in theme: return list(zip(['月曜：もう帰りたい','火曜：まだ火曜日？','水曜：無','木曜：あと少し','金曜：自由だ！','土曜：最高の休日','日曜：明日仕事か…'],['疲労','驚き','疲労','余裕','喜び','喜び','悲しみ'],['職場']*5+['自宅']*2))
  return [(theme+'：いざ開始！','挨拶','屋外'),('最初は余裕だった','余裕','自宅'),('えっ、聞いてない！','驚き','職場'),('もう無理かもしれない','疲労','職場'),('なんとか乗り切った！','喜び','屋外')]
-def scene(src,txt,out,duration,bg,key):
+def scene(src,txt,out,duration,bg,key,original):
  colors={'職場':'0x536779','自宅':'0x9b8069','休憩室':'0x697e69','屋外':'0x487d9c'}
  base='color=c='+colors.get(bg,'0x536779')+':s=720x1280:r=24'
- filt='[0:v]scale=710:980:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
+ filt='[0:v]scale=720:1100:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
  if key: filt+=',colorkey=0x00FF00:0.28:0.10'
  decor={'職場':'drawbox=x=0:y=780:w=iw:h=500:color=0x34495e:t=fill,drawbox=x=60:y=320:w=600:h=350:color=0x9db4c5:t=fill','自宅':'drawbox=x=0:y=850:w=iw:h=430:color=0x705747:t=fill,drawbox=x=90:y=300:w=240:h=360:color=0xe2cdb1:t=fill','休憩室':'drawbox=x=0:y=820:w=iw:h=460:color=0x43594a:t=fill','屋外':'drawbox=x=0:y=850:w=iw:h=430:color=0x537c46:t=fill'}
- filt+='[cat];[1:v]'+decor.get(bg,decor['職場'])+'[bg];[bg][cat]overlay=(W-w)/2:(H-h)/2,drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc:textfile='+str(txt)+':expansion=none:fontsize=62:fontcolor=white:borderw=5:x=(w-tw)/2:y=95:line_spacing=12,format=yuv420p[v]'
- run(['-stream_loop','-1','-i',str(src),'-f','lavfi','-i',base,'-filter_complex',filt,'-map','[v]','-an','-t',str(duration),'-r','24','-c:v','libx264','-threads','2','-preset','ultrafast',str(out)])
+ filt+='[cat];[1:v]'+decor.get(bg,decor['職場'])+'[bg];[bg][cat]overlay=(W-w)/2:(H-h)/2,drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc:textfile='+str(txt)+':expansion=none:fontsize=68:fontcolor=white:borderw=6:x=(w-tw)/2:y=105:line_spacing=14,format=yuv420p[v]'
+ probe=subprocess.run(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=index','-of','csv=p=0',str(src)],capture_output=True,timeout=15)
+ sound=original and bool(probe.stdout.strip())
+ inputs=['-stream_loop','-1','-i',str(src),'-f','lavfi','-i',base]
+ if not sound: inputs+=['-f','lavfi','-i','anullsrc=r=44100:cl=stereo']
+ run(inputs+['-filter_complex',filt,'-map','[v]','-map','0:a:0' if sound else '2:a:0','-af','aresample=44100,apad','-ac','2','-c:a','aac','-t',str(duration),'-r','24','-c:v','libx264','-threads','2','-preset','ultrafast',str(out)])
 def main():
- st.set_page_config(page_title='猫ミームメーカー V4',page_icon='🐱'); st.title('🐱 猫ミームメーカー V4'); st.caption('無料・テンプレート台本方式／19素材候補')
+ st.set_page_config(page_title='猫ミームメーカー V5',page_icon='🐱'); st.title('🐱 猫ミームメーカー V5'); st.caption('無料・テンプレート台本方式／直接リンク6素材／追加登録対応')
  theme=st.text_input('テーマ','精神科看護師の夜勤あるある',max_chars=60)
  if st.button('台本を作成') or 'script' not in st.session_state: st.session_state.script='\n'.join('|'.join(x) for x in plan(theme))
  script=st.text_area('台本（字幕|感情|背景）',key='script',height=230)
  st.caption('感情：喜び・会話・驚き・挨拶・食事・悲しみ・疲労・余裕・怒り')
  seconds=st.selectbox('長さ（秒）',[15,30,60],index=1)
  key=st.checkbox('緑背景を除去',True)
+ original=st.checkbox('素材の元音声を使用（音声も利用許諾済みの場合）',False)
  audio=st.file_uploader('BGM（任意・利用許諾済み音源）',type=['mp3','wav','m4a'])
  with st.expander('素材設定（URLの修正・追加）'):
   raw=st.text_area('名称|感情|URL','\n'.join('|'.join(x) for x in ASSETS),height=240)
+ st.caption('追加素材は直接MP4リンクを登録してください。未取得の13素材は保留しています。BGMを選ぶと元音声に代わります。')
  rights=st.checkbox('使用する素材・音源の利用許諾を確認しました')
+ if st.button('素材の取得テスト',disabled=not rights):
+  with tempfile.TemporaryDirectory() as td:
+   for line in raw.splitlines():
+    if not line.strip(): continue
+    try:
+     name,tag,url=line.split('|',2); fetch_asset(url,pathlib.Path(td)/'test.mp4'); st.success(name+'：取得成功')
+    except Exception as e: st.error(line.split('|')[0]+'：'+str(e))
  if st.button('動画を生成',type='primary',disabled=not rights):
   st.session_state.pop('video',None)
   try:
@@ -88,7 +101,7 @@ def main():
       try:
        if url not in cache:
         path=p/f'src{len(cache)}.mp4'; fetch_asset(url,path); cache[url]=path
-       src=cache[url]; txt=p/f't{i}.txt'; txt.write_text('\n'.join(textwrap.wrap(caption,10)),encoding='utf-8'); out=p/f'part{i}.mp4'; scene(src,txt,out,seconds/len(rows),bg,key); parts.append(out); previous=url; st.write(f'{i+1}. {name}'+('（代替素材）' if tag!=emotion else '')); break
+       src=cache[url]; txt=p/f't{i}.txt'; txt.write_text('\n'.join(textwrap.wrap(caption,9)),encoding='utf-8'); out=p/f'part{i}.mp4'; scene(src,txt,out,seconds/len(rows),bg,key,original); parts.append(out); previous=url; st.write(f'{i+1}. {name}'+('（代替素材）' if tag!=emotion else '')); break
       except Exception as e: failed[url]=(name,str(e)); src=None
      if src is None: raise ValueError('再生可能な素材がありません。直接MP4リンクを確認してください。')
      progress.progress((i+1)/len(rows))
@@ -97,7 +110,7 @@ def main():
     if audio:
      a=p/'audio'; a.write_bytes(audio.getvalue()); run(['-i',str(joined),'-stream_loop','-1','-i',str(a),'-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-shortest','-movflags','+faststart',str(final)])
     else:
-     run(['-i',str(joined),'-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-shortest','-movflags','+faststart',str(final)])
+     run(['-i',str(joined),'-c','copy','-movflags','+faststart',str(final)])
     st.session_state.video=final.read_bytes()
     if failed:
      st.warning(f'{len(failed)}件の素材を取得・処理できませんでした。')
@@ -105,5 +118,5 @@ def main():
       for name,error in failed.values(): st.write(name+': '+error)
   except Exception as e: st.error(str(e))
  if 'video' in st.session_state:
-  st.video(st.session_state.video); st.download_button('MP4を保存',st.session_state.video,'cat_meme_v4.mp4','video/mp4')
+  st.video(st.session_state.video); st.download_button('MP4を保存',st.session_state.video,'cat_meme_v5.mp4','video/mp4')
 if __name__=='__main__': main()
