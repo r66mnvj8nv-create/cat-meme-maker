@@ -48,22 +48,34 @@ def run(args):
  r=subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-y','-filter_complex_threads','1']+args,capture_output=True,timeout=150)
  if r.returncode: raise RuntimeError(r.stderr.decode('utf-8','replace')[-500:])
 def plan(theme):
- if '夜勤' in theme: return [('出勤前：今日こそ平和であれ','挨拶','職場'),('申し送り：情報量が多すぎる','驚き','職場'),('深夜：眠気との戦い','疲労','職場'),('休憩：ご飯だけが楽しみ','食事','休憩室'),('明け方：あと少し…','悲しみ','職場'),('退勤！自由だー！','喜び','屋外')]
+ if '夜勤' in theme: return [('出勤前：今日は平和な夜勤でありますように','挨拶','職場'),('申し送り：えっ、緊急入院？','驚き','職場'),('深夜３時：時計が全然進まない','疲労','職場'),('休憩：やっとご飯にありつけた','食事','休憩室'),('明け方：記録がまだ終わらない','悲しみ','職場'),('退勤した瞬間、急に元気になる','喜び','屋外')]
  if '曜日' in theme or '一週間' in theme: return list(zip(['月曜：もう帰りたい','火曜：まだ火曜日？','水曜：無','木曜：あと少し','金曜：自由だ！','土曜：最高の休日','日曜：明日仕事か…'],['疲労','驚き','疲労','余裕','喜び','喜び','悲しみ'],['職場']*5+['自宅']*2))
  return [(theme+'：いざ開始！','挨拶','屋外'),('最初は余裕だった','余裕','自宅'),('えっ、聞いてない！','驚き','職場'),('もう無理かもしれない','疲労','職場'),('なんとか乗り切った！','喜び','屋外')]
 def scene(src,txt,out,duration,bg,key,original,hd=False,background=None):
  w,h=(1080,1920) if hd else (720,1280)
  colors={'職場':'0x536779','自宅':'0x9b8069','休憩室':'0x697e69','屋外':'0x487d9c'}
  base='color=c='+colors.get(bg,'0x536779')+f':s={w}x{h}:r=24'
- filt=f'[0:v]scale={int(w*1.35)}:{int(h*1.05)}:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
+ filt=f'[0:v]scale={int(w*.94)}:{int(h*.62)}:force_original_aspect_ratio=decrease,setsar=1,format=rgba'
  if key: filt+=',colorkey=0x00FF00:0.28:0.10'
- decor={'職場':'drawbox=x=0:y=780:w=iw:h=500:color=0x34495e:t=fill,drawbox=x=60:y=320:w=600:h=350:color=0x9db4c5:t=fill','自宅':'drawbox=x=0:y=850:w=iw:h=430:color=0x705747:t=fill,drawbox=x=90:y=300:w=240:h=360:color=0xe2cdb1:t=fill','休憩室':'drawbox=x=0:y=820:w=iw:h=460:color=0x43594a:t=fill','屋外':'drawbox=x=0:y=850:w=iw:h=430:color=0x537c46:t=fill'}
+ # Original schematic interiors, no external image dependency.
+ def rect(x,y,ww,hh,c): return f'drawbox=x={x}:y={y}:w={ww}:h={hh}:color=0x{c}:t=fill'
+ def boxes(items): return ','.join(rect(*item) for item in items)
+ wall=[(0,0,720,820,'DDE6E8'),(0,820,720,460,'A6B3B7'),(0,800,720,20,'71858D')]
+ office=wall+[(55,285,610,310,'8FA7B4'),(65,295,590,290,'BFDDE9'),(350,295,12,290,'E8F0F2'),(0,670,720,135,'657E89'),(0,650,720,25,'F4F5EF'),(100,500,160,125,'354A55'),(112,512,136,95,'A9C7D5'),(166,625,28,25,'354A55'),(490,430,140,210,'F3F4F0'),(505,450,110,12,'8499A0')]
+ rest=wall+[(60,260,280,330,'F4F1DF'),(75,275,250,300,'B9D9E7'),(420,320,230,340,'D0C7B5'),(435,340,200,130,'F1EEE6'),(435,490,200,150,'F1EEE6'),(120,710,480,60,'997B60'),(150,770,25,220,'78634F'),(550,770,25,220,'78634F')]
+ home=wall+[(80,280,260,330,'C1DDE7'),(200,280,12,330,'F8F5E9'),(80,440,260,12,'F8F5E9'),(380,560,300,230,'B6A08C'),(360,710,340,110,'9D8673'),(70,860,580,160,'D8C6B1')]
+ outside=[(0,0,720,1280,'A9D5ED'),(0,680,720,600,'8CA77B'),(60,290,600,480,'E5E5DF'),(100,340,130,150,'8DAFBD'),(290,340,130,150,'8DAFBD'),(480,340,130,150,'8DAFBD'),(260,550,200,220,'587985'),(0,950,720,330,'AAB3B6')]
+ decor={'職場':boxes(office),'休憩室':boxes(rest),'自宅':boxes(home),'屋外':boxes(outside)}
  decor_filter=decor.get(bg,decor['職場'])
  if background:
   decor_filter=f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1'
  else:
   decor_filter=f'scale=720:1280,{decor_filter},scale={w}:{h}'
- filt+=f'[cat];[1:v]{decor_filter}[bg];[bg][cat]overlay=(W-w)/2:(H-h)/2+{int(h*.12)},drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc:textfile={txt}:expansion=none:fontsize={int(w*.085)}:fontcolor=white:borderw={int(w*.009)}:x=(w-tw)/2:y={int(h*.12)}:line_spacing=14,format=yuv420p[v]'
+ filt+=f'[cat];[1:v]{decor_filter}[bg];[bg][cat]overlay=(W-w)/2:{int(h*.30)}+(H*0.62-h)/2'
+ for j,line in enumerate(txt.read_text(encoding='utf-8').splitlines()):
+  lp=txt.with_name(txt.stem+'_'+str(j)+'.txt'); lp.write_text(line,encoding='utf-8')
+  filt+=f',drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc:textfile={lp}:expansion=none:fontsize={int(w*.072)}:fontcolor=white:borderw={int(w*.008)}:x=(w-tw)/2:y={int(h*.12+j*w*.09)}'
+ filt+=',format=yuv420p[v]' 
 
  probe=subprocess.run(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=index','-of','csv=p=0',str(src)],capture_output=True,timeout=15)
  sound=original and bool(probe.stdout.strip())
@@ -72,7 +84,7 @@ def scene(src,txt,out,duration,bg,key,original,hd=False,background=None):
  if not sound: inputs+=['-f','lavfi','-i','anullsrc=r=44100:cl=stereo']
  run(inputs+['-filter_complex',filt,'-map','[v]','-map','0:a:0' if sound else '2:a:0','-af','aresample=44100,apad','-ac','2','-c:a','aac','-t',str(duration),'-r','24','-c:v','libx264','-threads','2','-preset','ultrafast',str(out)])
 def main():
- st.set_page_config(page_title='猫ミームメーカー V6',page_icon='🐱'); st.title('🐱 猫ミームメーカー V6'); st.caption('無料・テンプレート台本方式／背景写真対応／フルHD選択可能')
+ st.set_page_config(page_title='猫ミームメーカー V7',page_icon='🐱'); st.title('🐱 猫ミームメーカー V7'); st.caption('無料・テンプレート台本方式／標準イラスト背景／フルHD選択可能')
  theme=st.text_input('テーマ','精神科看護師の夜勤あるある',max_chars=60)
  if st.button('台本を作成') or 'script' not in st.session_state: st.session_state.script='\n'.join('|'.join(x) for x in plan(theme))
  script=st.text_area('台本（字幕|感情|背景）',key='script',height=230)
@@ -116,7 +128,7 @@ def main():
       try:
        if url not in cache:
         path=p/f'src{len(cache)}.mp4'; fetch_asset(url,path); cache[url]=path
-       src=cache[url]; txt=p/f't{i}.txt'; txt.write_text('\n'.join(textwrap.wrap(caption,10)),encoding='utf-8'); out=p/f'part{i}.mp4'; scene(src,txt,out,seconds/len(rows),bg,key,original,hd,bgfiles.get(bg)); parts.append(out); previous=url; used.add(url); st.write(f'{i+1}. {name}'+('（代替素材）' if tag!=emotion else '')); break
+       src=cache[url]; txt=p/f't{i}.txt'; txt.write_text('\n'.join(textwrap.wrap(caption,12)),encoding='utf-8'); out=p/f'part{i}.mp4'; scene(src,txt,out,seconds/len(rows),bg,key,original,hd,bgfiles.get(bg)); parts.append(out); previous=url; used.add(url); st.write(f'{i+1}. {name}'+('（代替素材）' if tag!=emotion else '')); break
       except Exception as e: failed[url]=(name,str(e)); src=None
      if src is None: raise ValueError('再生可能な素材がありません。直接MP4リンクを確認してください。')
      progress.progress((i+1)/len(rows))
@@ -133,5 +145,5 @@ def main():
       for name,error in failed.values(): st.write(name+': '+error)
   except Exception as e: st.error(str(e))
  if 'video' in st.session_state:
-  st.video(st.session_state.video); st.download_button('MP4を保存',st.session_state.video,'cat_meme_v6.mp4','video/mp4')
+  st.video(st.session_state.video); st.download_button('MP4を保存',st.session_state.video,'cat_meme_v7.mp4','video/mp4')
 if __name__=='__main__': main()
